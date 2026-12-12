@@ -22,6 +22,7 @@ import {
   Layers,
   ChevronRight,
   Info,
+  Sliders,
   RefreshCw,
   Cpu,
   User,
@@ -36,6 +37,7 @@ import {
   PhoneCall,
   ZapOff,
   Volume2,
+  Network,
   X,
   Bell,
   Menu,
@@ -55,13 +57,41 @@ import { AssignedTicketsView } from './components/AssignedTicketsView';
 import { MonitoringRulesView } from './components/MonitoringRulesView';
 import { UserManagementView } from './components/UserManagementView';
 import { cleanAndEnrichTicket } from './utils/ticketCleaner';
+import { NetAulaLogo, NetAulaWordmark } from './components/NetAulaLogo';
+
+// Tickets de ejemplo (demostración). En un colegio real se apagan con VITE_MODO_DEMO=false en Vercel.
+const MODO_DEMO = String((import.meta as any).env?.VITE_MODO_DEMO ?? 'true').toLowerCase() !== 'false';
+const DEMO_TICKETS = (): Ticket[] => (MODO_DEMO ? INITIAL_TICKETS.map(cleanAndEnrichTicket) : []);
+
+const ticketCacheKey = (userId: string) => `edudesk_tickets_cache:${userId}`;
+
+function loadTicketCache(userId: string | null): Ticket[] {
+  try {
+    // La caché antigua (compartida por todos los usuarios del navegador) se elimina
+    localStorage.removeItem('edudesk_tickets_cache');
+    if (!userId) return DEMO_TICKETS();
+    const saved = localStorage.getItem(ticketCacheKey(userId));
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const cleanedParsed = parsed.map((t: any) => cleanAndEnrichTicket(t));
+        const existingCodes = new Set(cleanedParsed.map((t: Ticket) => t.code || t.id));
+        const missingDemos = DEMO_TICKETS().filter(
+          (t) => t.casoNumero && !existingCodes.has(t.code) && !existingCodes.has(t.id)
+        );
+        return [...missingDemos, ...cleanedParsed];
+      }
+    }
+  } catch {}
+  return DEMO_TICKETS();
+}
 
 export default function App() {
   const { currentUser, token, logout } = useAuth();
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [techniciansRefreshKey, setTechniciansRefreshKey] = useState(0);
-  const isGeneralUser = currentUser?.rol === 'DOCENTE' || currentUser?.rol === 'ALUMNO';
+  const isGeneralUser = currentUser?.rol === 'DOCENTE';
   const isTechnician = currentUser?.rol === 'TECNICO';
   const isAdmin = currentUser?.rol === 'ADMIN';
   const isTechOrAdmin = isTechnician || isAdmin;
@@ -81,6 +111,10 @@ export default function App() {
   const alertSoundIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const alertedTicketIdsRef = useRef<Set<string>>(new Set());
   const isTechOrAdminRef = useRef<boolean>(isTechOrAdmin);
+  const tokenRef = useRef<string | null>(token);
+  useEffect(() => {
+    tokenRef.current = token;
+  }, [token]);
 
   useEffect(() => {
     isTechOrAdminRef.current = isTechOrAdmin;
@@ -152,30 +186,23 @@ export default function App() {
     };
   }, [token, isTechOrAdmin, techniciansRefreshKey]);
 
-  const [tickets, setTickets] = useState<Ticket[]>(() => {
-    try {
-      const saved =
-        localStorage.getItem('netaula_tickets_cache') ||
-        localStorage.getItem('edudesk_tickets_cache');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const cleanedParsed = parsed.map((t: any) => cleanAndEnrichTicket(t));
-          const existingCodes = new Set(cleanedParsed.map((t: Ticket) => t.code || t.id));
-          const missingDemos = INITIAL_TICKETS.filter((t) => t.casoNumero && !existingCodes.has(t.code) && !existingCodes.has(t.id));
-          if (missingDemos.length > 0) {
-            return [...missingDemos.map(cleanAndEnrichTicket), ...cleanedParsed];
-          }
-          return cleanedParsed;
-        }
-      }
-    } catch {}
-    return INITIAL_TICKETS.map(cleanAndEnrichTicket);
-  });
+  // Caché local de tickets POR USUARIO. Antes había una sola caché para todo el navegador: en una
+  // PC compartida (sala de profesores, AIP) el siguiente usuario veía los tickets del anterior.
+  const cacheUserIdRef = useRef<string | null>(currentUser?.id || null);
+  const [tickets, setTickets] = useState<Ticket[]>(() => loadTicketCache(currentUser?.id || null));
+
+  useEffect(() => {
+    const id = currentUser?.id || null;
+    if (cacheUserIdRef.current === id) return;
+    cacheUserIdRef.current = id;
+    setTickets(loadTicketCache(id));
+  }, [currentUser?.id]);
 
   React.useEffect(() => {
+    const id = cacheUserIdRef.current;
+    if (!id) return;
     try {
-      localStorage.setItem('netaula_tickets_cache', JSON.stringify(tickets));
+      localStorage.setItem(ticketCacheKey(id), JSON.stringify(tickets));
     } catch {}
   }, [tickets]);
 
@@ -225,6 +252,8 @@ export default function App() {
       setLatestZabbixAlert(null);
       if (
         activeSection === 'thesis' ||
+        activeSection === 'siniestros' ||
+        activeSection === 'distritos-report' ||
         activeSection === 'hosts' ||
         activeSection === 'assigned' ||
         activeSection === 'monitoring-rules' ||
@@ -235,7 +264,7 @@ export default function App() {
     }
   }, [currentUser?.rol]);
 
-  // Sincronización en tiempo real con el backend de telemetría y Vercel
+  // Sincronización en tiempo real con el backend de Webhooks de Zabbix y Vercel
   React.useEffect(() => {
     const handleIncomingTicketsList = (incoming: Ticket[]) => {
       const cleanedIncoming = incoming.map((t) => cleanAndEnrichTicket(t));
@@ -260,8 +289,16 @@ export default function App() {
           ) {
             hasUpdates = true;
             // Preserve local acknowledgment and assignment note if server copy hasn't recorded it yet
+            // Un ticket resuelto/cerrado localmente no debe reabrirse por el sondeo
+            const locallyClosed =
+              (t.status === 'resolved' || t.status === 'closed') &&
+              match.status !== 'resolved' &&
+              match.status !== 'closed';
+            const commentIds = new Set(match.comments.map((c) => c.id));
             const mergedMatch: Ticket = {
               ...match,
+              status: locallyClosed ? t.status : match.status,
+              comments: [...match.comments, ...t.comments.filter((c) => !commentIds.has(c.id))],
               acknowledgedBy: match.acknowledgedBy || t.acknowledgedBy,
               acknowledgedAt: match.acknowledgedAt || t.acknowledgedAt,
               asignadoA: match.asignadoA || t.asignadoA,
@@ -305,7 +342,9 @@ export default function App() {
                 t.sinistroZonal ||
                 t.outageCause === 'CORTE_ELECTRICO_MASIVO' ||
                 t.telemetriaZabbix?.probableCausa === 'CORTE_ELECTRICO_MASIVO' ||
-                (t.priority === 'urgent' && t.casoNumero === 1)
+                // Solo la caída de un switch/router (varios equipos) es "interrupción general".
+                // Antes bastaba que UNA PC perdiera el cable para anunciar "la sede está incomunicada".
+                (t.telemetriaZabbix?.probableCausa === 'CORTE_ENLACE_TRUNK_SWITCH' && t.status !== 'resolved' && t.status !== 'closed')
               ) {
                 setCriticalBlackoutAlert({
                   ticket: t,
@@ -323,10 +362,17 @@ export default function App() {
       });
     };
 
+    let hiddenTicks = 0;
     const fetchRecentWebhookTickets = async () => {
       // 1. Fetch from local / current origin backend (/api/tickets/recent)
       try {
-        const res = await fetch('/api/tickets/recent');
+        if (!tokenRef.current) return;
+        // Con la pestaña oculta se consulta cada 10 s en vez de 2,5 s (la alerta sonora sigue llegando)
+        hiddenTicks = typeof document !== 'undefined' && document.hidden ? hiddenTicks + 1 : 0;
+        if (hiddenTicks % 4 !== 0 && hiddenTicks > 0) return;
+        const res = await fetch('/api/tickets/recent', {
+          headers: { Authorization: `Bearer ${tokenRef.current}` },
+        });
         if (res.ok) {
           const data = await res.json();
           const list = Array.isArray(data.tickets)
@@ -341,32 +387,14 @@ export default function App() {
         }
       } catch {}
 
-      // 2. Also fetch from Vercel endpoint if running locally/Cloud Run
-      if (
-        typeof window !== 'undefined' &&
-        !window.location.hostname.includes('vercel.app')
-      ) {
-        try {
-          const vercelRes = await fetch('https://cibertec-titulacion.vercel.app/api/webhooks/zabbix');
-          if (vercelRes.ok) {
-            const vData = await vercelRes.json();
-            const vList = Array.isArray(vData.tickets)
-              ? vData.tickets
-              : Array.isArray(vData.recentTickets)
-              ? vData.recentTickets
-              : [];
-            if (vList.length > 0) {
-              handleIncomingTicketsList(vList as Ticket[]);
-            }
-          }
-        } catch {}
-      }
     };
 
     fetchRecentWebhookTickets();
-    const interval = setInterval(fetchRecentWebhookTickets, 1000);
+    // Ciclo de sondeo de 2,5 s, igual al declarado en el informe (3.3)
+    const interval = setInterval(fetchRecentWebhookTickets, 2500);
     return () => clearInterval(interval);
   }, []);
+
 
   // Critical Blackout / Silent Disconnection Alert for Administrator
   const [criticalBlackoutAlert, setCriticalBlackoutAlert] = useState<{
@@ -379,8 +407,33 @@ export default function App() {
   const [isPhoneModalOpen, setIsPhoneModalOpen] = useState(false);
   const [phoneTargetSchool, setPhoneTargetSchool] = useState<string>('I.E. Antenor Orrego Espinoza');
 
+  // Sincroniza con el servidor para que el resto de usuarios vea el cambio.
+  // Si el servidor no responde, el cambio queda en este navegador como antes.
+  const syncTicketToServer = async (method: 'POST' | 'PATCH', url: string, body: unknown) => {
+    if (!token) return null;
+    try {
+      const res = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => null);
+      return res.ok && data?.success ? (data.ticket as Ticket) : null;
+    } catch {
+      return null;
+    }
+  };
+
   const handleAddNewTicket = (newTicket: Ticket) => {
     setTickets((prev) => [newTicket, ...prev]);
+    if (newTicket.origen === 'MANUAL') {
+      syncTicketToServer('POST', '/api/tickets', newTicket).then((saved) => {
+        if (saved) {
+          const merged = cleanAndEnrichTicket(saved);
+          setTickets((prev) => prev.map((t) => (t.id === newTicket.id ? merged : t)));
+        }
+      });
+    }
 
     // If it's a critical blackout / silent disconnection, alert the Network Administrator
     if (
@@ -433,53 +486,21 @@ export default function App() {
   };
 
   const handleUpdateTicket = (updated: Ticket) => {
+    const previous = tickets.find((t) => t.id === updated.id);
     setTickets((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
     setSelectedTicket(updated);
-  };
-
-  // Automated trigger from network telemetry simulation
-  const triggerSimulatedNetworkAlert = () => {
-    const now = new Date();
-    const formattedDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
-      now.getDate()
-    ).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(
-      now.getMinutes()
-    ).padStart(2, '0')}`;
-
-    const newAutoTicket: Ticket = {
-      id: `t-auto-${Date.now()}`,
-      code: `TK-${now.getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
-      title: 'Desconexión de Puerto Gi0/12 en Switch Troncal (VLAN 30)',
-      titulo: 'Desconexión de Puerto Gi0/12 en Switch Troncal (VLAN 30)',
-      description: 'El sistema de supervisión de red detectó estado DOWN en la interfaz de red del Laboratorio AIP 2. Se interrumpieron 24 PCs clientes del aula.',
-      descripcion: 'El sistema de supervisión de red detectó estado DOWN en la interfaz de red del Laboratorio AIP 2.',
-      origen: 'AUTOMATICO',
-      priority: 'high',
-      status: 'open',
-      category: 'networking_connectivity',
-      ugel: 'Mesa de Ayuda',
-      sede: 'Sede Miraflores - Switch de Distribución',
-      schoolName: 'I.E. Juana Alarco de Dammert (Miraflores)',
-      reporterUserId: 'usr-4',
-      reporterName: 'Sensor de Red Automatizado (VLAN 30)',
-      reporterRole: 'Monitoreo Proactivo de Red',
-      reporterEmail: 'telemetria@netaula.edu.pe',
-      classroomLab: 'Laboratorio AIP 2 (Pabellón B)',
-      createdAt: formattedDate,
-      slaTargetHours: 8,
-      assignedTechnician: 'Ing. Leonardo Granados Ortega',
-      comments: [
-        {
-          id: `c-${Date.now()}`,
-          author: 'Sistema de Telemetría de Red',
-          role: 'Integración Automatizada',
-          text: 'Falla de red detectada automáticamente. Incidencia generada de forma predictiva según arquitectura de red.',
-          timestamp: formattedDate,
-        },
-      ],
-    };
-
-    setTickets([newAutoTicket, ...tickets]);
+    if (previous) {
+      const knownIds = new Set(previous.comments.map((c) => c.id));
+      const newComments = updated.comments.filter((c) => !knownIds.has(c.id));
+      const patch: Record<string, unknown> = {};
+      if (newComments.length) patch.newComments = newComments;
+      if (updated.status !== previous.status) patch.status = updated.status;
+      if (updated.priority !== previous.priority) patch.priority = updated.priority;
+      if (updated.resolutionNotes !== previous.resolutionNotes) patch.resolutionNotes = updated.resolutionNotes;
+      if (Object.keys(patch).length) {
+        syncTicketToServer('PATCH', `/api/tickets/${encodeURIComponent(updated.id)}`, patch);
+      }
+    }
   };
 
   const handleAcknowledgeAlert = async (alertTicket: Ticket) => {
@@ -615,30 +636,28 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] text-slate-900 flex flex-col md:flex-row font-sans">
+    <div className="min-h-screen bg-[#f6f7fb] text-slate-900 flex flex-col md:flex-row font-sans">
       {/* Mobile Header Bar */}
-      <div className="md:hidden flex items-center justify-between px-4 py-3 bg-white border-b border-slate-200 sticky top-0 z-40 shadow-xs">
+      <div className="md:hidden flex items-center justify-between px-4 py-3 bg-marca text-white sticky top-0 z-40 shadow-xs">
         <div className="flex items-center gap-2.5">
           <button
             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-            className="p-2 rounded-lg text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+            className="p-2 rounded-lg text-white hover:bg-white/10 transition-colors cursor-pointer"
             aria-label="Abrir menú"
           >
             {isMobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-sm shadow-xs">
-              NA
-            </div>
+            <NetAulaLogo variant="blanco" className="w-8 h-8 shrink-0" />
             <div>
-              <span className="font-bold text-slate-900 text-sm block leading-none">NetAula</span>
-              <span className="text-[10px] text-slate-500 font-medium">Mesa de Ayuda TI</span>
+              <NetAulaWordmark dark className="text-sm block leading-none" />
+              <span className="text-[10px] text-lima font-semibold">Mesa de ayuda TI</span>
             </div>
           </div>
         </div>
         <button
           onClick={() => setIsNewTicketModalOpen(true)}
-          className="p-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors shadow-xs cursor-pointer"
+          className="p-2 bg-lima text-tinta rounded-lg hover:brightness-95 transition shadow-xs cursor-pointer"
           title="Nuevo Ticket"
         >
           <Plus className="w-4 h-4" />
@@ -660,40 +679,47 @@ export default function App() {
         }`}
       >
         {/* Sidebar Header / Brand */}
-        <div className="p-5 border-b border-slate-200">
-          <div className="flex items-center justify-between mb-3.5">
+        <div className="relative overflow-hidden p-5 bg-marca text-white">
+          {/* Eco de la N de red del inicio */}
+          <svg viewBox="0 0 64 64" aria-hidden="true" className="pointer-events-none absolute -right-12 -top-12 w-36 opacity-15">
+            <path d="M19 46V15l26 31V15" fill="none" stroke="#fff" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+            <circle cx="45" cy="46" r="4" fill="#ff5b3a" />
+            <circle cx="19" cy="46" r="4" fill="#c6ff3d" />
+          </svg>
+          <div className="relative flex items-center justify-between mb-3.5">
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-700 to-indigo-500 text-white flex items-center justify-center shadow-sm shadow-indigo-200 font-bold text-sm tracking-tight">
-                NA
-              </div>
+              <NetAulaLogo variant="blanco" className="w-10 h-10 shrink-0" />
               <div>
-                <h1 className="text-base font-bold text-slate-900 tracking-tight leading-tight">
-                  NetAula
+                <h1 className="text-lg leading-tight">
+                  <NetAulaWordmark dark />
                 </h1>
-                <p className="text-[11px] font-semibold text-indigo-600 leading-tight">
-                  Mesa de Ayuda TI
+                <p className="text-[11px] font-semibold text-lima leading-tight">
+                  Conecta · Detecta · Resuelve
                 </p>
               </div>
             </div>
             {/* Close button on mobile */}
             <button
               onClick={() => setIsMobileMenuOpen(false)}
-              className="md:hidden p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
+              className="md:hidden p-1.5 rounded-lg text-white/70 hover:text-white hover:bg-white/10 cursor-pointer"
+              aria-label="Cerrar menú"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          {/* Live Telemetry Status badge */}
-          <div className="w-full flex items-center justify-between px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200/80 text-[11px] text-emerald-800">
-            <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-              <span className="font-semibold">Telemetría en Vivo</span>
+          {/* Estado de la telemetría Zabbix */}
+          {(
+            <div className="relative w-full flex items-center justify-between px-3 py-1.5 rounded-lg bg-white/10 border border-white/15 text-[11px] text-white">
+              <div className="flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-lima animate-pulse shrink-0" />
+                <span className="font-semibold">Telemetría Zabbix</span>
+              </div>
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-lima text-tinta font-mono">
+                Activo
+              </span>
             </div>
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-mono">
-              Activo
-            </span>
-          </div>
+          )}
 
           {/* Primary Action Button */}
           <button
@@ -701,7 +727,7 @@ export default function App() {
               setIsNewTicketModalOpen(true);
               setIsMobileMenuOpen(false);
             }}
-            className="w-full mt-3.5 inline-flex items-center justify-center gap-2 px-3.5 py-2.5 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-xl transition-colors shadow-xs cursor-pointer"
+            className="relative w-full mt-3.5 inline-flex items-center justify-center gap-2 px-3.5 py-2.5 text-xs font-bold text-tinta bg-lima hover:brightness-95 rounded-full transition shadow-xs cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>{isGeneralUser ? 'Reportar Incidencia' : 'Nuevo Ticket'}</span>
@@ -797,7 +823,7 @@ export default function App() {
               >
                 <div className="flex items-center gap-2.5">
                   <Users className="w-4 h-4 text-rose-600" />
-                  <span>Técnicos</span>
+                  <span>TÉCNICOS A DISPOSICIÓN</span>
                 </div>
                 <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800">
                   Admin
@@ -826,6 +852,10 @@ export default function App() {
             </>
           )}
 
+          {/* Simuladores de siniestros y reportes por distrito: solo personal de TI.
+              Un docente no necesita ver IPs/VLANs ni puede disparar simulaciones de alertas. */}
+          {isTechOrAdmin && (
+            <>
           <button
             onClick={() => {
               setActiveSection('siniestros');
@@ -863,6 +893,9 @@ export default function App() {
               7
             </span>
           </button>
+
+            </>
+          )}
 
           <button
             onClick={() => {
@@ -904,22 +937,22 @@ export default function App() {
                   ? 'Coordinador / Admin'
                   : currentUser?.rol === 'TECNICO'
                   ? 'Técnico TI'
-                  : currentUser?.rol === 'DOCENTE'
-                  ? 'Docente'
-                  : 'Alumno'}{' '}
+                  : 'Docente'}{' '}
                 · Mesa de Ayuda
               </p>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
+          <div className={`grid gap-2 ${isAdmin ? 'grid-cols-2' : 'grid-cols-1'}`}>
+            {isAdmin && (
             <button
               onClick={() => setIsShareModalOpen(true)}
               className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold transition-colors cursor-pointer"
             >
               <Share2 className="w-3.5 h-3.5" />
-              <span>Equipo</span>
+              <span>Cuentas</span>
             </button>
+            )}
 
             <button
               onClick={() => {
@@ -954,10 +987,10 @@ export default function App() {
                     <span>Señal de Alerta en Tiempo Real</span>
                   </div>
                   <h3 className="text-xl font-black text-white leading-tight">
-                    Falla Detectada por Telemetría en Vivo
+                    Falla Detectada desde VMware Zabbix
                   </h3>
                   <p className="text-xs text-red-100 mt-1">
-                    Evento recibido y procesado por NetAula
+                    Evento recibido y procesado por el Webhook de NetAula
                   </p>
                 </div>
 
@@ -1156,22 +1189,15 @@ export default function App() {
                 </div>
               </div>
                   {/* Active User Role Banner */}
-                  <div className={`p-4 rounded-2xl border transition-all ${
-                isGeneralUser
-                  ? 'border-indigo-200 bg-gradient-to-r from-indigo-50/70 to-white'
-                  : isAdmin
-                  ? 'border-rose-200 bg-gradient-to-r from-rose-50/60 to-white'
-                  : 'border-emerald-200 bg-gradient-to-r from-emerald-50/60 to-white'
-              }`}>
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                  <div className="relative overflow-hidden p-4 rounded-2xl bg-marca text-white">
+                <svg viewBox="0 0 64 64" aria-hidden="true" className="pointer-events-none absolute right-40 -top-10 w-44 opacity-20 hidden sm:block">
+                  <path d="M19 46V15l26 31V15" fill="none" stroke="#fff" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+                  <circle cx="19" cy="46" r="4" fill="#c6ff3d" />
+                  <circle cx="45" cy="46" r="4" fill="#ff5b3a" />
+                </svg>
+                <div className="relative flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                   <div className="flex items-center gap-3">
-                    <div className={`p-2.5 rounded-xl text-white shadow-xs ${
-                      isGeneralUser
-                        ? 'bg-indigo-600'
-                        : isAdmin
-                        ? 'bg-rose-600'
-                        : 'bg-emerald-600'
-                    }`}>
+                    <div className="p-2.5 rounded-xl bg-white/15 text-lima">
                       {isGeneralUser ? (
                         <GraduationCap className="w-5 h-5" />
                       ) : isAdmin ? (
@@ -1183,20 +1209,14 @@ export default function App() {
 
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-slate-900 text-sm">
+                        <span className="font-display font-bold text-white text-sm">
                           {currentUser?.nombre}
                         </span>
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          isGeneralUser
-                            ? 'bg-indigo-100 text-indigo-800'
-                            : isAdmin
-                            ? 'bg-rose-100 text-rose-800'
-                            : 'bg-emerald-100 text-emerald-800'
-                        }`}>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-lima text-tinta">
                           {currentUser?.rolLabel}
                         </span>
                       </div>
-                      <p className="text-slate-500 mt-0.5">
+                      <p className="text-white/80 mt-0.5">
                         {isGeneralUser
                           ? `${currentUser?.institucionSede} · Vista de usuario para registrar y seguir el estado de incidencias.`
                           : isAdmin
@@ -1212,8 +1232,8 @@ export default function App() {
                         onClick={() => setOnlyMyTickets(!onlyMyTickets)}
                         className={`px-3 py-1.5 rounded-lg font-semibold cursor-pointer transition-colors ${
                           onlyMyTickets
-                            ? 'bg-indigo-600 text-white shadow-xs'
-                            : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-100'
+                            ? 'bg-lima text-tinta shadow-xs'
+                            : 'bg-white/10 border border-white/30 text-white hover:bg-white/20'
                         }`}
                       >
                         {onlyMyTickets ? '✓ Viendo sólo mis reportes' : 'Ver solo mis reportes'}
@@ -1223,7 +1243,7 @@ export default function App() {
                         <button
                           onClick={() => setActiveSection('siniestros')}
                           title="Monitoreo de Siniestros Zonales e Interrupciones de Conectividad"
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold bg-red-600 hover:bg-red-700 text-white cursor-pointer shadow-xs transition-colors"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full font-semibold bg-coral hover:brightness-95 text-white cursor-pointer shadow-xs transition"
                         >
                           <Radio className="w-3.5 h-3.5 animate-pulse" />
                           <span>Monitoreo de Siniestros</span>
@@ -1303,7 +1323,7 @@ export default function App() {
                       className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-900 font-medium cursor-pointer"
                     >
                       <option value="all">Todos los orígenes</option>
-                      <option value="MANUAL">Manual (Docente / Alumno)</option>
+                      <option value="MANUAL">Manual (Docente)</option>
                       <option value="AUTOMATICO">Automático (Telemetría de Red)</option>
                     </select>
                   </div>
@@ -1543,7 +1563,7 @@ export default function App() {
                             }}
                             className="px-3 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
                           >
-                            <span>Atender</span>
+                            <span>{isGeneralUser ? 'Ver' : 'Atender'}</span>
                             <ChevronRight className="w-3.5 h-3.5" />
                           </button>
                         </div>
@@ -1593,7 +1613,7 @@ export default function App() {
           {activeSection === 'faq' && <FAQSection />}
 
           {/* Section: Zonal Blackout & Network Monitor */}
-          {activeSection === 'siniestros' && (
+          {activeSection === 'siniestros' && isTechOrAdmin && (
             <ZonalBlackoutMonitor
               onAutoCreateTicket={handleAddNewTicket}
               onOpenTicket={(t) => setSelectedTicket(t)}
@@ -1602,7 +1622,7 @@ export default function App() {
           )}
 
           {/* Section: Dashboard Interactivo de Fallas por Distrito */}
-          {activeSection === 'distritos-report' && (
+          {activeSection === 'distritos-report' && isTechOrAdmin && (
             <DistrictFailureDashboard
               tickets={tickets}
               onSelectTicket={(t) => setSelectedTicket(t)}
@@ -1613,16 +1633,20 @@ export default function App() {
           {activeSection === 'thesis' && (
             <ThesisValidationPanel tickets={tickets} />
           )}
+
         </main>
 
         {/* Footer */}
         <footer className="mt-auto border-t border-slate-200 bg-white py-4 px-6 text-xs text-slate-500">
           <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
-            <div>
-              Help Desk TI Automatizado & Monitoreo Proactivo de Red · Instituciones Educativas (Lima Sur)
+            <div className="flex items-center gap-2">
+              <NetAulaLogo className="w-5 h-5 shrink-0" />
+              <span>
+                <strong className="text-slate-700">NetAula</strong> · Mesa de ayuda TI y monitoreo de red para instituciones educativas
+              </span>
             </div>
             <div className="flex items-center gap-2">
-              <span>Proyecto de Titulación Profesional de Ingeniería</span>
+              <span>© {new Date().getFullYear()} NetAula · Proyecto de Titulación CIBERTEC</span>
             </div>
           </div>
         </footer>
@@ -1659,6 +1683,7 @@ export default function App() {
         associatedTicket={criticalBlackoutAlert?.ticket || selectedTicket}
         onLogCallToTicket={handleLogCallToTicket}
       />
+
     </div>
   );
 }

@@ -446,37 +446,35 @@ export const DistrictFailureDashboard: React.FC<DistrictFailureDashboardProps> =
   return (
     <div className="space-y-6">
       {/* Header Banner */}
-      <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white rounded-3xl p-6 sm:p-8 shadow-xl relative overflow-hidden border border-indigo-900/50">
-        <div className="absolute right-0 top-0 w-96 h-96 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
+      <div className="bg-marca text-white rounded-3xl p-6 sm:p-8 relative overflow-hidden">
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 text-xs font-bold uppercase tracking-wider">
-              <MapPin className="w-3.5 h-3.5 text-indigo-400" />
-              <span>Mesa de Ayuda TI · Jurisdicción de Lima Sur</span>
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-lima text-xs font-bold uppercase tracking-wider">
+              <MapPin className="w-3.5 h-3.5" />
+              <span>Mesa de ayuda TI · Análisis por distrito</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
               Dashboard Interactivo de Fallas por Distrito
             </h1>
-            <p className="text-slate-300 text-xs sm:text-sm max-w-2xl leading-relaxed">
-              Reporte analítico de frecuencia y recurrencia de averías tecnológicas en las instituciones
-              educativas de los 7 distritos: Miraflores, San Borja, Santiago de Surco, San Luis, Barranco,
-              Chorrillos y Surquillo.
+            <p className="text-white/85 text-xs sm:text-sm max-w-2xl leading-relaxed">
+              Frecuencia y recurrencia de averías tecnológicas en las instituciones educativas, agrupadas
+              por el distrito de cada sede registrada.
             </p>
           </div>
 
           {/* Quick Metrics Capsule */}
-          <div className="flex flex-wrap items-center gap-3 bg-white/5 backdrop-blur-md p-4 rounded-2xl border border-white/10 shrink-0">
-            <div className="text-center px-3 border-r border-white/10">
-              <span className="text-[10px] text-slate-400 uppercase font-bold block">Distritos</span>
-              <span className="text-xl font-black text-indigo-300">7</span>
+          <div className="flex flex-wrap items-center gap-3 bg-white/10 p-4 rounded-2xl border border-white/15 shrink-0">
+            <div className="text-center px-3 border-r border-white/20">
+              <span className="text-[10px] text-white/70 uppercase font-bold block">Distritos</span>
+              <span className="text-xl font-black text-white">7</span>
             </div>
-            <div className="text-center px-3 border-r border-white/10">
-              <span className="text-[10px] text-slate-400 uppercase font-bold block">Tickets Totales</span>
-              <span className="text-xl font-black text-emerald-400">{normalizedTickets.length}</span>
+            <div className="text-center px-3 border-r border-white/20">
+              <span className="text-[10px] text-white/70 uppercase font-bold block">Tickets Totales</span>
+              <span className="text-xl font-black text-lima">{normalizedTickets.length}</span>
             </div>
             <div className="text-center px-3">
-              <span className="text-[10px] text-slate-400 uppercase font-bold block">Falla Primaria</span>
-              <span className="text-xs font-bold text-amber-300 line-clamp-1 max-w-[130px]">
+              <span className="text-[10px] text-white/70 uppercase font-bold block">Falla Primaria</span>
+              <span className="text-xs font-bold text-lima line-clamp-1 max-w-[130px]">
                 {topOverallFailure.type}
               </span>
             </div>
@@ -702,7 +700,7 @@ export const DistrictFailureDashboard: React.FC<DistrictFailureDashboardProps> =
           <div className="flex items-center gap-1.5 text-xs text-emerald-600 font-semibold pt-1">
             <span>Zona America/Lima</span>
             <span className="text-slate-400">·</span>
-            <span>Servidor de Monitoreo VM</span>
+            <span>Zabbix Server VM</span>
           </div>
         </div>
 
@@ -871,7 +869,7 @@ export const DistrictFailureDashboard: React.FC<DistrictFailureDashboardProps> =
           </div>
         </div>
 
-        {/* Right Column: Operational Recommendations & Telemetry Notes */}
+        {/* Right Column: Operational Recommendations & Zabbix Telemetry Notes */}
         <div className="space-y-6">
           <div className="p-6 rounded-2xl bg-white border border-slate-200 shadow-xs space-y-4">
             <div className="flex items-center gap-2 text-slate-900 font-bold">
@@ -915,7 +913,7 @@ export const DistrictFailureDashboard: React.FC<DistrictFailureDashboardProps> =
                   4. San Borja & Surquillo (Servidores Escolar):
                 </span>
                 <p className="text-purple-800">
-                  Monitorear particiones de bases de datos MySQL/MariaDB del servidor de monitoreo local para
+                  Monitorear particiones de bases de datos MySQL/MariaDB del servidor Zabbix local para
                   evitar paradas imprevistas del daemon de telemetría.
                 </p>
               </div>
@@ -931,8 +929,8 @@ export const DistrictFailureDashboard: React.FC<DistrictFailureDashboardProps> =
               </span>
             </div>
             <p className="text-xs text-slate-300 leading-relaxed">
-              Los tickets automáticos generados mediante el sistema de monitoreo capturan el timestamp exacto emitido
-              por la máquina virtual (servidor de monitoreo en Ubuntu) y lo traducen a la zona horaria oficial del
+              Los tickets automáticos generados mediante el webhook capturan el timestamp exacto emitido
+              por la máquina virtual (servidor Zabbix en Ubuntu) y lo traducen a la zona horaria oficial del
               Perú (<strong>America/Lima, UTC-5</strong>), garantizando que el reloj del técnico coincida
               exactamente con el de la simulación.
             </p>

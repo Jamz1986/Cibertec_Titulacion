@@ -30,8 +30,17 @@ export function cleanAndEnrichTicket(rawTicket: any): Ticket {
     }
   }
 
+  // Solo se reclasifican alertas AUTOMÁTICAS antiguas que el servidor no clasificó.
+  // Antes esta función reescribía TAMBIÉN los reportes de los docentes: un ticket manual que decía
+  // "el proyector no tiene cable HDMI" pasaba a "Desconexión Física de Red" con prioridad URGENTE,
+  // y la palabra "programa" activaba la alerta de memoria RAM (contiene "ram").
+  const isAuto = rawTicket.origen === 'AUTOMATICO';
+  const rawDesc = String(rawTicket.description || rawTicket.descripcion || '');
+  const serverClassified = Boolean(rawTicket.casoNumero) || rawDesc.includes('| Host:');
+  const shouldClassify = isAuto && !serverClassified;
+
   // 2. Host name detection
-  let hostName = rawTicket.hostName || 'PC-ALUMNO-01';
+  let hostName = rawTicket.hostName || 'equipo sin nombre';
   if (!rawTicket.hostName) {
     if (rawTicket.reporterName && rawTicket.reporterName.includes('(')) {
       const matchHost = rawTicket.reporterName.match(/\(([^)]+)\)/);
@@ -59,7 +68,8 @@ export function cleanAndEnrichTicket(rawTicket: any): Ticket {
   const hasExplicitPriority =
     rawTicket.origen === 'AUTOMATICO' &&
     ['low', 'medium', 'high', 'urgent'].includes(rawTicket.priority);
-  let priority = rawTicket.priority || 'high';
+  let priority = rawTicket.priority || (isAuto ? 'high' : 'medium');
+  const ctxHas = (word: string) => new RegExp(`\\b${word}\\b`, 'i').test(combinedContext);
 
   const stripPrefixes = (str: string) =>
     str
@@ -72,8 +82,10 @@ export function cleanAndEnrichTicket(rawTicket: any): Ticket {
       .trim();
 
   // 4. Problem classification & clean title generation (STRICTLY NO "Alerta Zabbix")
-  if (
-    combinedContext.includes('ram') ||
+  if (!shouldClassify) {
+    finalTitle = currentTitle;
+  } else if (
+    ctxHas('ram') ||
     combinedContext.includes('memoria') ||
     combinedContext.includes('memory') ||
     combinedContext.includes('vm.memory') ||
@@ -129,7 +141,7 @@ export function cleanAndEnrichTicket(rawTicket: any): Ticket {
       }
     }
   } else if (
-    combinedContext.includes('cpu') ||
+    ctxHas('cpu') ||
     combinedContext.includes('procesador') ||
     combinedContext.includes('>95') ||
     combinedContext.includes('sobrecarga') ||
@@ -172,56 +184,47 @@ export function cleanAndEnrichTicket(rawTicket: any): Ticket {
       clean = `Incidencia automática en ${hostName}`;
     }
     finalTitle = clean.includes(hostName) ? clean : `${clean} · ${hostName}`;
-    if (finalDesc.toLowerCase().includes('reporta un problema crítico')) {
+    if (finalDesc.includes('El agente Zabbix reporta un problema crítico')) {
       finalDesc = `Incidencia de hardware/red reportada en la estación ${hostName}. Telemetría automática en espera de validación técnica.`;
     }
   }
 
-  // Strip any leftover "Historia para el jurado" or "Zabbix" text from visible descriptions
+  // Strip any leftover "Historia para el jurado" text
   finalDesc = finalDesc
     .replace(/Historia para el jurado:[^.]*\./gi, '')
-    .replace(/Zabbix Server 7\.0 LTS/gi, 'servidor de monitoreo')
-    .replace(/Zabbix Agent 2/gi, 'agente de monitoreo')
-    .replace(/Zabbix agent/gi, 'agente de monitoreo')
-    .replace(/\bZabbix\b/gi, 'monitoreo')
     .replace(/\s{2,}/g, ' ')
     .trim();
 
-  // Double check: absolutely no "Alerta Zabbix"
-  finalTitle = stripPrefixes(finalTitle);
+  // Double check: absolutely no "Alerta Zabbix" (solo en alertas automáticas)
+  if (isAuto) finalTitle = stripPrefixes(finalTitle);
 
   // 5. Time synchronization in GMT-5 (UTC-5)
   const horaIncidenciaVM =
     rawTicket.horaIncidenciaVM ||
     (rawTicket.createdAt && rawTicket.createdAt.includes(':')
       ? rawTicket.createdAt.slice(-8) + ' (GMT-5)'
-      : '10:00:00 (GMT-5)');
+      : '');
 
   const vmTimestamp =
     rawTicket.vmTimestamp ||
     (rawTicket.createdAt
       ? `${rawTicket.createdAt} (GMT-5 / UTC-5)`
-      : '2026-11-20 10:00:00 (GMT-5 / UTC-5)');
+      : '');
 
   // 6. Clean institutional references
   const cleanUgel = 'Mesa de Ayuda';
-  const cleanEmail = (rawTicket.reporterEmail || 'telemetria@netaula.edu.pe')
-    .replace(/@ugel07\.(gob|edu)\.pe/g, '@netaula.edu.pe')
-    .replace(/@edudesk\.edu\.pe/g, '@netaula.edu.pe');
-  const cleanSchool = (rawTicket.schoolName || 'I.E. Antenor Orrego Espinoza').replace(
+  const cleanEmail = (rawTicket.reporterEmail || 'telemetria@netaula.edu.pe').replace(
+    /@ugel07\.(gob|edu)\.pe/g,
+    '@netaula.edu.pe'
+  );
+  const cleanSchool = (rawTicket.schoolName || 'Institución educativa').replace(
     /UGEL\s*07/gi,
     'Sede'
   );
-  const cleanSede = (rawTicket.sede || `Sede Central · ${hostName}`).replace(
+  const cleanSede = (rawTicket.sede || (isAuto ? hostName : '')).replace(
     /UGEL\s*07/gi,
     'Sede'
   );
-
-  const cleanedComments = comments.map((c: any) => ({
-    ...c,
-    author: typeof c?.author === 'string' ? c.author.replace(/Zabbix Webhook Controller/gi, 'Controlador de Telemetría').replace(/\bZabbix\b/gi, 'Monitoreo') : c?.author,
-    text: typeof c?.text === 'string' ? c.text.replace(/Zabbix Server 7\.0 LTS/gi, 'servidor de monitoreo').replace(/\bdesde Zabbix\b/gi, 'desde el monitor de red').replace(/\bZabbix\b/gi, 'monitoreo') : c?.text,
-  }));
 
   const cleanedTicket: any = {
     ...rawTicket,
@@ -229,7 +232,6 @@ export function cleanAndEnrichTicket(rawTicket: any): Ticket {
     titulo: finalTitle,
     description: finalDesc,
     descripcion: finalDesc,
-    comments: cleanedComments,
     priority,
     tipoFalla,
     casoNumero,

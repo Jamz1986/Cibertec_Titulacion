@@ -36,6 +36,14 @@ interface TicketDetailModalProps {
   availableTechnicians?: string[];
 }
 
+/** Solo apagones y cortes de troncal son "siniestros"; una alerta de CPU o un cable suelto no. */
+function isSiniestro(t: Ticket): boolean {
+  const c = t.telemetriaZabbix?.probableCausa;
+  return Boolean(
+    t.sinistroZonal || c === 'CORTE_ELECTRICO_MASIVO' || c === 'CORTE_FIBRA_OPTICA_TRONCAL' || c === 'FALLA_LOCAL_AISLADA'
+  );
+}
+
 export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
   ticket,
   isOpen,
@@ -199,6 +207,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
     const nextStatus: TicketStatus = shouldMoveToInProgress ? 'in_progress' : ticket.status;
     const assignedByName = currentUser?.nombre || 'Administrador';
 
+    const assignCommentId = `c-assign-${Date.now()}`;
     const updated: Ticket = {
       ...ticket,
       status: nextStatus,
@@ -210,7 +219,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
       comments: [
         ...ticket.comments,
         {
-          id: `c-assign-${Date.now()}`,
+          id: assignCommentId,
           author: assignedByName,
           role: 'Administrador',
           text: cleanTech
@@ -236,7 +245,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
             'Content-Type': 'application/json',
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({ asignadoA: cleanTech, assignmentNote: cleanNote }),
+          body: JSON.stringify({ asignadoA: cleanTech, assignmentNote: cleanNote, commentId: assignCommentId }),
         });
       } catch {
         // Ignorar si el ticket existe únicamente en el estado local
@@ -729,8 +738,37 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
               </div>
             </div>
 
-            {/* Telemetría NOC de Siniestro Zonal / Apagón si aplica */}
-            {ticket.telemetriaZabbix && (
+            {/* Diagnóstico automático simple para alertas comunes (CPU, RAM, cable, agente).
+                Antes TODAS las alertas mostraban el recuadro rojo de "Siniestro" (apagón, UPS, Last Gasp). */}
+            {ticket.telemetriaZabbix && !isSiniestro(ticket) && (
+              <div className="p-3 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-700 flex flex-wrap gap-x-6 gap-y-1">
+                <span>
+                  <strong>Causa probable:</strong>{' '}
+                  {ticket.telemetriaZabbix.probableCausa === 'DESCONEXION_CABLE_UTP'
+                    ? 'Equipo sin conexión de red (cable, puerto o agente apagado)'
+                    : ticket.telemetriaZabbix.probableCausa === 'SATURACION_RECURSOS'
+                    ? 'Uso de CPU / RAM sobre el umbral'
+                    : ticket.telemetriaZabbix.probableCausa === 'SERVICIO_AGENTE_DETENIDO'
+                    ? 'Servicio del agente Zabbix detenido'
+                    : ticket.telemetriaZabbix.probableCausa === 'CORTE_ENLACE_TRUNK_SWITCH'
+                    ? 'Caída del enlace del switch'
+                    : 'Por confirmar por el técnico'}
+                </span>
+                {ticket.telemetriaZabbix.ipDispositivo && (
+                  <span>
+                    <strong>IP:</strong> <span className="font-mono">{ticket.telemetriaZabbix.ipDispositivo}</span>
+                  </span>
+                )}
+                {typeof ticket.telemetriaZabbix.perdidaPaquetesPct === 'number' && (
+                  <span>
+                    <strong>Pérdida de paquetes:</strong> {ticket.telemetriaZabbix.perdidaPaquetesPct}%
+                  </span>
+                )}
+              </div>
+            )}
+
+            {/* Telemetría Zabbix de Siniestro Zonal / Apagón si aplica */}
+            {ticket.telemetriaZabbix && isSiniestro(ticket) && (
               <div className="p-4 rounded-xl border border-red-300 dark:border-red-900/60 bg-red-50/60 dark:bg-red-950/30 space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -739,19 +777,31 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                     </span>
                     <div>
                       <h4 className="text-xs font-bold text-red-950 dark:text-red-200">
-                        Telemetría NOC: Detección Automática de Siniestro
+                        Telemetría Zabbix NOC: Detección Automática de Siniestro
                       </h4>
                       <p className="text-[11px] text-red-700 dark:text-red-300">
                         Diagnóstico: {ticket.telemetriaZabbix.probableCausa === 'CORTE_ELECTRICO_MASIVO'
                           ? 'Apagón Eléctrico Masivo en Subestación (Enel/Luz del Sur)'
                           : ticket.telemetriaZabbix.probableCausa === 'CORTE_FIBRA_OPTICA_TRONCAL'
                           ? 'Corte de Enlace Troncal de Fibra Óptica (Proveedor ISP)'
-                          : 'Avería Eléctrica Local Aislada'}
+                          : ticket.telemetriaZabbix.probableCausa === 'DESCONEXION_CABLE_UTP'
+                          ? 'Desconexión física del cable UTP de la estación'
+                          : ticket.telemetriaZabbix.probableCausa === 'SATURACION_RECURSOS'
+                          ? 'Saturación de recursos (CPU / RAM) sobre el umbral'
+                          : ticket.telemetriaZabbix.probableCausa === 'SERVICIO_AGENTE_DETENIDO'
+                          ? 'Servicio Zabbix Agent 2 detenido'
+                          : ticket.telemetriaZabbix.probableCausa === 'CORTE_ENLACE_TRUNK_SWITCH'
+                          ? 'Caída de enlace troncal del switch'
+                          : ticket.telemetriaZabbix.probableCausa === 'FALLA_LOCAL_AISLADA'
+                          ? 'Avería Eléctrica Local Aislada'
+                          : 'Causa no determinada'}
                       </p>
                     </div>
                   </div>
                   <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-red-200 text-red-900 dark:bg-red-900/80 dark:text-red-200">
-                    Confianza: {ticket.telemetriaZabbix.correlationConfidence}%
+                    {typeof ticket.telemetriaZabbix.correlationConfidence === 'number'
+                      ? `Confianza: ${ticket.telemetriaZabbix.correlationConfidence}%`
+                      : 'Por confirmar'}
                   </span>
                 </div>
 
@@ -765,7 +815,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                   <div className="p-2 rounded bg-white/90 dark:bg-slate-900 border border-red-200 dark:border-red-900/40">
                     <span className="text-slate-400 block text-[10px]">Heartbeat Fails</span>
                     <span className="font-semibold text-red-700 dark:text-red-400 font-mono">
-                      {ticket.telemetriaZabbix.heartbeatConsecutiveFails} timeouts (Dead Man's)
+                      {ticket.telemetriaZabbix.heartbeatConsecutiveFails ?? '—'} timeouts (Dead Man's)
                     </span>
                   </div>
                   <div className="p-2 rounded bg-white/90 dark:bg-slate-900 border border-red-200 dark:border-red-900/40">
@@ -997,7 +1047,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                   required
                   value={assignmentNoteInput}
                   onChange={(e) => setAssignmentNoteInput(e.target.value)}
-                  placeholder="Ej: Se detectó caída de conectividad en el laboratorio VLAN 30. Revisar el cable UTP del puesto PC-ALUMNO-01 y validar conectividad del equipo."
+                  placeholder="Ej: Se detectó caída de conectividad en el laboratorio VLAN 30. Revisar el cable UTP del puesto PC-ALUMNO-01 y validar respuesta del agente Zabbix."
                   className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-xs leading-relaxed focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
                 />
               </div>

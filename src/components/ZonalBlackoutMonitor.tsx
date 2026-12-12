@@ -182,9 +182,9 @@ export const ZonalBlackoutMonitor: React.FC<ZonalBlackoutMonitorProps> = ({
         setSimStep(2);
         setLogs((prev) => [
           ...prev,
-          `[${timeStr()}] [SONDA-ICMP] ❌ ICMP ping a 10.105.12.1 (Antenor Orrego) -> 3 paquetes perdidos (100% loss).`,
-          `[${timeStr()}] [SONDA-ICMP] ❌ ICMP ping a 10.105.18.1 (Canto Grande) -> 3 paquetes perdidos (100% loss).`,
-          `[${timeStr()}] [SONDA-ICMP] ❌ ICMP ping a 10.105.22.1 (Nicolás Copérnico) -> 3 paquetes perdidos (100% loss).`,
+          `[${timeStr()}] [ZABBIX-POLLER] ❌ ICMP ping a 10.105.12.1 (Antenor Orrego) -> 3 paquetes perdidos (100% loss).`,
+          `[${timeStr()}] [ZABBIX-POLLER] ❌ ICMP ping a 10.105.18.1 (Canto Grande) -> 3 paquetes perdidos (100% loss).`,
+          `[${timeStr()}] [ZABBIX-POLLER] ❌ ICMP ping a 10.105.22.1 (Nicolás Copérnico) -> 3 paquetes perdidos (100% loss).`,
           `[${timeStr()}] [DEAD-MAN-SWITCH] Host unreachable confirmado: 3 colegios sin respuesta en menos de 30 segundos.`,
         ]);
       }, 1400);
@@ -220,7 +220,7 @@ export const ZonalBlackoutMonitor: React.FC<ZonalBlackoutMonitorProps> = ({
           code: ticketCode,
           title: '🚨 SINIESTRO ZONAL: Apagón eléctrico masivo en UGEL 05 (3 colegios sin energía)',
           titulo: '🚨 SINIESTRO ZONAL: Apagón eléctrico masivo en UGEL 05 (3 colegios sin energía)',
-          description: `INCIDENCIA GENERADA AUTOMÁTICAMENTE POR MOTOR DE CORRELACIÓN NOC:
+          description: `INCIDENCIA GENERADA AUTOMÁTICAMENTE POR MOTOR DE CORRELACIÓN ZABBIX NOC:
 Se detectó la desconexión total simultánea de 3 instituciones educativas en el distrito de San Juan de Lurigancho (UGEL 05) debido a un corte imprevisto de suministro eléctrico (Enel Alimentador SJL-04).
 
 Colegios Afectados:
@@ -233,7 +233,7 @@ Parámetros de Detección:
 - Trampa de Último Suspiro (RFC 1628): upsTrapOnBattery, Vin = 0V confirmada antes de apagado.
 - Correlación Zonal: 99.4% confianza de corte de energía distrital.
 - SLA de Atención Crítica: 2 horas (Prioridad Urgente).`,
-          descripcion: 'Siniestro Zonal automático por corte de suministro eléctrico en UGEL 05 detectado por Correlador NOC.',
+          descripcion: 'Siniestro Zonal automático por corte de suministro eléctrico en UGEL 05 detectado por Correlador Zabbix.',
           origen: 'AUTOMATICO',
           priority: 'urgent',
           status: 'open',
@@ -241,8 +241,8 @@ Parámetros de Detección:
           ugel: 'UGEL 05',
           sede: 'UGEL 05 - Sector San Juan de Lurigancho Norte',
           schoolName: 'I.E. Antenor Orrego Espinoza (+ 2 Colegios Vecinos)',
-          reporterUserId: 'usr-telemetry-correlator',
-          reporterName: 'Motor de Correlación NOC (Siniestros Zonales)',
+          reporterUserId: 'usr-zabbix-correlator',
+          reporterName: 'Motor de Correlación Zabbix NOC (Siniestros Zonales)',
           reporterRole: 'Telemetría Proactiva MINEDU / DRELM',
           reporterEmail: 'noc-alertas@drelm.gob.pe',
           classroomLab: 'Múltiples Laboratorios AIP y Aulas de Innovación',
@@ -268,7 +268,7 @@ Parámetros de Detección:
           comments: [
             {
               id: `c-${Date.now()}-1`,
-              author: 'Controlador de Telemetría API',
+              author: 'Zabbix Webhook API',
               role: 'Motor de Detección Automatizada',
               text: 'Alerta generada automáticamente por pérdida de telemetría sincronizada. Se activa protocolo de contingencia con Enel Distribución y DRELM.',
               timestamp: formattedDate,
@@ -319,7 +319,7 @@ Parámetros de Detección:
         setSimStep(2);
         setLogs((prev) => [
           ...prev,
-          `[${timeStr()}] [SONDA-ICMP] ❌ ICMP timeout simultáneo en Alfonso Ugarte y Melitón Carvajal.`,
+          `[${timeStr()}] [ZABBIX-POLLER] ❌ ICMP timeout simultáneo en Alfonso Ugarte y Melitón Carvajal.`,
           `[${timeStr()}] [TELEMETRIA-UPS] ℹ️ DATO CLAVE: No se recibió trampa de batería. UPS reporta 220V estable.`,
         ]);
       }, 1400);
@@ -351,7 +351,7 @@ Parámetros de Detección:
           code: ticketCode,
           title: '🚨 FALLO TRONCAL WAN: Rotura de fibra óptica en UGEL 03 (I.E. Alfonso Ugarte y Melitón Carvajal)',
           titulo: '🚨 FALLO TRONCAL WAN: Rotura de fibra óptica en UGEL 03 (I.E. Alfonso Ugarte y Melitón Carvajal)',
-          description: `DETECCIÓN AUTOMÁTICA NOC NETAULA:
+          description: `DETECCIÓN AUTOMÁTICA NOC ZABBIX:
 Se produjo una interrupción del enlace de fibra óptica troncal del proveedor ISP en el eje Brasil-Salaverry afectando a las instituciones de la UGEL 03.
 El sistema verificó que las escuelas cuentan con energía eléctrica normal (sin trampa de batería), aislando el problema como fallo del operador de telecomunicaciones.`,
           descripcion: 'Fallo masivo de fibra óptica troncal ISP en UGEL 03.',
@@ -362,8 +362,8 @@ El sistema verificó que las escuelas cuentan con energía eléctrica normal (si
           ugel: 'UGEL 03',
           sede: 'Sede UGEL 03 - Enlace Dorsal',
           schoolName: 'I.E. Gran Unidad Alfonso Ugarte (+ I.E. Melitón Carvajal)',
-          reporterUserId: 'usr-telemetry-correlator',
-          reporterName: 'Sensor BFD & Correlador de Enlace',
+          reporterUserId: 'usr-zabbix-correlator',
+          reporterName: 'Sensor Zabbix BFD & Correlador de Enlace',
           reporterRole: 'Supervisión Troncal DRELM',
           reporterEmail: 'noc-alertas@drelm.gob.pe',
           classroomLab: 'Toda la infraestructura de red del colegio',
@@ -386,7 +386,7 @@ El sistema verificó que las escuelas cuentan con energía eléctrica normal (si
           comments: [
             {
               id: `c-${Date.now()}-1`,
-              author: 'Controlador de Telemetría API',
+              author: 'Zabbix Webhook API',
               role: 'Sistema Automatizado',
               text: 'Incidencia creada con ticket prioritario hacia NOC de Claro / Telefónica Empresas.',
               timestamp: formattedDate,
@@ -443,7 +443,7 @@ El sistema verificó que las escuelas cuentan con energía eléctrica normal (si
           code: ticketCode,
           title: 'Avería local de energía: Tablero eléctrico sin tensión en I.E. Jorge Basadre',
           titulo: 'Avería local de energía: Tablero eléctrico sin tensión en I.E. Jorge Basadre',
-          description: `El servidor de monitoreo detectó pérdida de telemetría aislada en la I.E. Jorge Basadre.
+          description: `El servidor Zabbix detectó pérdida de telemetría aislada en la I.E. Jorge Basadre.
 El motor de correlación verificó que los colegios aledaños de la UGEL 01 funcionan con normalidad, por lo que NO se trata de un apagón distrital sino de un fallo interno en el disyuntor o tablero del colegio.`,
           descripcion: 'Falla local aislada de energía en I.E. Jorge Basadre.',
           origen: 'AUTOMATICO',
@@ -453,10 +453,10 @@ El motor de correlación verificó que los colegios aledaños de la UGEL 01 func
           ugel: 'UGEL 01',
           sede: 'Sede Villa El Salvador',
           schoolName: 'I.E. 6048 Jorge Basadre (Villa El Salvador)',
-          reporterUserId: 'usr-telemetry-correlator',
-          reporterName: 'Sensor de Telemetría Autonómico',
+          reporterUserId: 'usr-zabbix-correlator',
+          reporterName: 'Sensor Zabbix Autonómico',
           reporterRole: 'Telemetría Proactiva',
-          reporterEmail: 'telemetria@netaula.edu.pe',
+          reporterEmail: 'zabbix@cibertec.edu.pe',
           classroomLab: 'Tablero Eléctrico General AIP',
           createdAt: formattedDate,
           slaTargetHours: 8,
@@ -473,7 +473,7 @@ El motor de correlación verificó que los colegios aledaños de la UGEL 01 func
           comments: [
             {
               id: `c-${Date.now()}-1`,
-              author: 'Controlador de Telemetría API',
+              author: 'Zabbix Webhook API',
               role: 'Sistema Automatizado',
               text: 'Ticket de incidencia local generado automáticamente. Se asigna prioridad Alta (SLA 8 horas).',
               timestamp: formattedDate,
@@ -496,12 +496,11 @@ El motor de correlación verificó que los colegios aledaños de la UGEL 01 func
     <div className="space-y-6">
       {/* Header Banner */}
       <div className="p-6 rounded-2xl bg-slate-900 text-white border border-slate-800 shadow-xl relative overflow-hidden">
-        <div className="absolute right-0 top-0 translate-x-10 -translate-y-10 w-96 h-96 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-2 max-w-2xl">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-red-500/20 text-red-300 border border-red-500/30">
               <Radio className="w-3.5 h-3.5 animate-pulse text-red-400" />
-              <span>Telemetría NOC · Detección Automática de Siniestros & Apagones</span>
+              <span>Zabbix NOC · Detección Automática de Siniestros & Apagones</span>
             </div>
             <h1 className="text-xl md:text-2xl font-bold tracking-tight text-white">
               ¿Cómo se reporta automáticamente un apagón si el colegio está desconectado?
@@ -564,7 +563,7 @@ El motor de correlación verificó que los colegios aledaños de la UGEL 01 func
               <span>2. Dead Man's Switch (Heartbeat)</span>
             </div>
             <p className="text-slate-300 text-[11px] leading-relaxed">
-              El NOC central no espera que el colegio llame: verifica enlace cada 15s. Si hay 3 timeouts consecutivos, el motor marca la sede como <em>Inaccesible</em>.
+              El NOC central no espera que el colegio llame: hace ping cada 15s. Si hay 3 timeouts consecutivos (<code className="text-sky-200">nodata(45s)=1</code>), Zabbix marca la sede como <em>Unreachable</em>.
             </p>
           </div>
 
@@ -622,7 +621,7 @@ El motor de correlación verificó que los colegios aledaños de la UGEL 01 func
               </h3>
               <p className="text-xs text-slate-600 leading-relaxed">
                 Corte imprevisto en subestación eléctrica Enel. 3 colegios pierden 220V al mismo
-                tiempo. La UPS dispara la alerta <em>Last Gasp</em> y el sistema correlaciona el apagón zonal.
+                tiempo. La UPS dispara la trampa <em>Last Gasp</em> y Zabbix correlaciona el apagón zonal.
               </p>
             </div>
             <button
@@ -712,7 +711,7 @@ El motor de correlación verificó que los colegios aledaños de la UGEL 01 func
               <div>
                 <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
                   <Server className="w-4 h-4 text-indigo-600" />
-                  <span>Matriz de Telemetría Escolar en Tiempo Real (NOC)</span>
+                  <span>Matriz de Telemetría Escolar en Tiempo Real (NOC Zabbix)</span>
                 </h3>
                 <p className="text-xs text-slate-500">
                   Monitoreo de tensión eléctrica (VAC), enlace de fibra y estado de la UPS en rack
@@ -843,7 +842,7 @@ El motor de correlación verificó que los colegios aledaños de la UGEL 01 func
                 {
                   step: 2,
                   title: 'Timeout de Heartbeat (Dead Man\'s Switch)',
-                  desc: 'La sonda de red detecta 3 fallos consecutivos en el ciclo de 15 segundos.',
+                  desc: 'El poller de Zabbix detecta 3 fallos consecutivos en el ciclo de 15 segundos.',
                   active: simStep >= 2,
                 },
                 {
@@ -895,7 +894,7 @@ El motor de correlación verificó que los colegios aledaños de la UGEL 01 func
             <div className="flex items-center justify-between pb-3 border-b border-slate-800 text-[11px] text-slate-400">
               <div className="flex items-center gap-2">
                 <Terminal className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Consola NOC · Motor de Telemetría</span>
+                <span>Consola NOC · Zabbix Trapper Engine</span>
               </div>
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
             </div>
@@ -939,7 +938,7 @@ El motor de correlación verificó que los colegios aledaños de la UGEL 01 func
                   <strong>Prioridad:</strong> Urgente (SLA &lt; 2 horas)
                 </p>
                 <p>
-                  <strong>Origen:</strong> AUTOMATICO (Telemetría de Red)
+                  <strong>Origen:</strong> AUTOMATICO (Zabbix Webhook)
                 </p>
                 <p>
                   <strong>Sede:</strong> {latestCreatedTicket.sede}
