@@ -54,6 +54,7 @@ import { HostMonitorView } from './components/HostMonitorView';
 import { AssignedTicketsView } from './components/AssignedTicketsView';
 import { MonitoringRulesView } from './components/MonitoringRulesView';
 import { UserManagementView } from './components/UserManagementView';
+import { NetAulaLogo } from './components/NetAulaLogo';
 import { cleanAndEnrichTicket } from './utils/ticketCleaner';
 
 export default function App() {
@@ -615,30 +616,28 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] text-slate-900 flex flex-col md:flex-row font-sans">
+    <div className="min-h-screen bg-[#f6f8fc] text-slate-900 flex flex-col md:flex-row font-sans">
       {/* Mobile Header Bar */}
-      <div className="md:hidden flex items-center justify-between px-4 py-3 bg-white border-b border-slate-200 sticky top-0 z-40 shadow-xs">
+      <div className="md:hidden flex items-center justify-between px-4 py-3 bg-[#0038FF] text-white sticky top-0 z-40 shadow-sm">
         <div className="flex items-center gap-2.5">
           <button
             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-            className="p-2 rounded-lg text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+            className="p-2 rounded-lg text-white/90 hover:bg-white/10 transition-colors cursor-pointer"
             aria-label="Abrir menú"
           >
             {isMobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-sm shadow-xs">
-              NA
-            </div>
+            <NetAulaLogo size="sm" />
             <div>
-              <span className="font-bold text-slate-900 text-sm block leading-none">NetAula</span>
-              <span className="text-[10px] text-slate-500 font-medium">Mesa de Ayuda TI</span>
+              <span className="font-extrabold text-white text-sm block leading-none tracking-tight">NetAula</span>
+              <span className="text-[10px] text-[#CEFF00] font-semibold">Conecta · Detecta · Resuelve</span>
             </div>
           </div>
         </div>
         <button
           onClick={() => setIsNewTicketModalOpen(true)}
-          className="p-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors shadow-xs cursor-pointer"
+          className="p-2 bg-[#CEFF00] text-slate-950 rounded-full hover:bg-[#D9FF33] transition-colors shadow-xs cursor-pointer"
           title="Nuevo Ticket"
         >
           <Plus className="w-4 h-4" />
@@ -659,38 +658,55 @@ export default function App() {
           isMobileMenuOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full md:shadow-none'
         }`}
       >
-        {/* Sidebar Header / Brand */}
-        <div className="p-5 border-b border-slate-200">
-          <div className="flex items-center justify-between mb-3.5">
+        {/* Sidebar Header / Brand (Electric Royal Blue Block) */}
+        <div className="p-5 bg-[#0038FF] text-white relative overflow-hidden">
+          {/* Subtle geometric N watermark motif */}
+          <svg
+            viewBox="0 0 140 180"
+            className="absolute -right-3 -top-2 w-28 h-36 pointer-events-none select-none opacity-25"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+            aria-hidden="true"
+          >
+            <path
+              d="M24 145V30L108 145V30"
+              stroke="#6B8EFF"
+              strokeWidth="12"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <circle cx="24" cy="145" r="9" fill="#6B8EFF" />
+            <circle cx="108" cy="30" r="9" fill="#6B8EFF" />
+          </svg>
+
+          <div className="relative z-10 flex items-center justify-between mb-4">
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-700 to-indigo-500 text-white flex items-center justify-center shadow-sm shadow-indigo-200 font-bold text-sm tracking-tight">
-                NA
-              </div>
+              <NetAulaLogo size="md" />
               <div>
-                <h1 className="text-base font-bold text-slate-900 tracking-tight leading-tight">
+                <h1 className="text-lg font-extrabold text-white tracking-tight leading-tight">
                   NetAula
                 </h1>
-                <p className="text-[11px] font-semibold text-indigo-600 leading-tight">
-                  Mesa de Ayuda TI
+                <p className="text-[11px] font-semibold text-[#CEFF00] leading-tight">
+                  Conecta · Detecta · Resuelve
                 </p>
               </div>
             </div>
             {/* Close button on mobile */}
             <button
               onClick={() => setIsMobileMenuOpen(false)}
-              className="md:hidden p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
+              className="md:hidden p-1.5 rounded-lg text-white/75 hover:text-white hover:bg-white/10 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
           {/* Live Telemetry Status badge */}
-          <div className="w-full flex items-center justify-between px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200/80 text-[11px] text-emerald-800">
+          <div className="relative z-10 w-full flex items-center justify-between px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-[11px] text-white">
             <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+              <span className="w-2 h-2 rounded-full bg-[#CEFF00] shrink-0" />
               <span className="font-semibold">Telemetría en Vivo</span>
             </div>
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-mono">
+            <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-md bg-[#CEFF00] text-slate-950 font-mono">
               Activo
             </span>
           </div>
@@ -701,9 +717,9 @@ export default function App() {
               setIsNewTicketModalOpen(true);
               setIsMobileMenuOpen(false);
             }}
-            className="w-full mt-3.5 inline-flex items-center justify-center gap-2 px-3.5 py-2.5 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-xl transition-colors shadow-xs cursor-pointer"
+            className="relative z-10 w-full mt-3.5 inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-extrabold text-slate-950 bg-[#CEFF00] hover:bg-[#D9FF33] rounded-full transition-colors shadow-sm cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-4 h-4 stroke-[2.5]" />
             <span>{isGeneralUser ? 'Reportar Incidencia' : 'Nuevo Ticket'}</span>
           </button>
         </div>
@@ -717,16 +733,16 @@ export default function App() {
             }}
             className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-colors cursor-pointer ${
               activeSection === 'tickets'
-                ? 'bg-indigo-50 text-indigo-700 font-bold border border-indigo-200/70'
+                ? 'bg-[#EEF3FF] text-[#0038FF] font-bold border border-[#D4E0FF]'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
             <div className="flex items-center gap-2.5">
-              <Layers className="w-4 h-4 text-indigo-500" />
+              <Layers className={`w-4 h-4 ${activeSection === 'tickets' ? 'text-[#0038FF]' : 'text-slate-400'}`} />
               <span>Incidentes & Tickets</span>
             </div>
-            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-              activeSection === 'tickets' ? 'bg-indigo-200 text-indigo-900' : 'bg-slate-100 text-slate-600'
+            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
+              activeSection === 'tickets' ? 'bg-[#D6E2FF] text-[#0038FF]' : 'bg-slate-100 text-slate-600'
             }`}>
               {filteredTickets.length}
             </span>
@@ -740,17 +756,17 @@ export default function App() {
               }}
               className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-colors cursor-pointer ${
                 activeSection === 'assigned'
-                  ? 'bg-indigo-50 text-indigo-700 font-bold border border-indigo-200/70'
+                  ? 'bg-[#EEF3FF] text-[#0038FF] font-bold border border-[#D4E0FF]'
                   : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
               }`}
             >
               <div className="flex items-center gap-2.5">
-                <UserCheck className="w-4 h-4 text-indigo-600" />
+                <UserCheck className={`w-4 h-4 ${activeSection === 'assigned' ? 'text-[#0038FF]' : 'text-[#0038FF]/75'}`} />
                 <span>Mis Tickets Asignados</span>
               </div>
-              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
                 activeSection === 'assigned'
-                  ? 'bg-indigo-200 text-indigo-900'
+                  ? 'bg-[#D6E2FF] text-[#0038FF]'
                   : assignedToMeCount > 0
                   ? 'bg-amber-100 text-amber-800'
                   : 'bg-slate-100 text-slate-600'
@@ -768,7 +784,7 @@ export default function App() {
               }}
               className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-colors cursor-pointer ${
                 activeSection === 'hosts'
-                  ? 'bg-indigo-50 text-indigo-700 font-bold border border-indigo-200/70'
+                  ? 'bg-[#EEF3FF] text-[#0038FF] font-bold border border-[#D4E0FF]'
                   : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
               }`}
             >
@@ -776,7 +792,7 @@ export default function App() {
                 <Activity className="w-4 h-4 text-emerald-600" />
                 <span>Red y Equipos</span>
               </div>
-              <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">
+              <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-800">
                 En vivo
               </span>
             </button>
@@ -838,10 +854,10 @@ export default function App() {
             }`}
           >
             <div className="flex items-center gap-2.5">
-              <Radio className="w-4 h-4 text-red-500 animate-pulse" />
+              <Radio className="w-4 h-4 text-[#FF5526]" />
               <span>Monitoreo & Siniestros</span>
             </div>
-            <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
+            <span className="w-2 h-2 rounded-full bg-[#FF5526] animate-pulse" />
           </button>
 
           <button
@@ -851,15 +867,17 @@ export default function App() {
             }}
             className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-colors cursor-pointer ${
               activeSection === 'distritos-report'
-                ? 'bg-indigo-50 text-indigo-700 font-bold border border-indigo-200/70'
+                ? 'bg-[#EEF3FF] text-[#0038FF] font-bold border border-[#D4E0FF]'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
             <div className="flex items-center gap-2.5">
-              <BarChart3 className="w-4 h-4 text-indigo-500" />
+              <BarChart3 className={`w-4 h-4 ${activeSection === 'distritos-report' ? 'text-[#0038FF]' : 'text-slate-400'}`} />
               <span>Fallas por Distrito</span>
             </div>
-            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-100 text-indigo-700">
+            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
+              activeSection === 'distritos-report' ? 'bg-[#D6E2FF] text-[#0038FF]' : 'bg-slate-100 text-slate-600'
+            }`}>
               7
             </span>
           </button>
@@ -871,16 +889,16 @@ export default function App() {
             }}
             className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-colors cursor-pointer ${
               activeSection === 'faq'
-                ? 'bg-indigo-50 text-indigo-700 font-bold border border-indigo-200/70'
+                ? 'bg-[#EEF3FF] text-[#0038FF] font-bold border border-[#D4E0FF]'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
             <div className="flex items-center gap-2.5">
-              <HelpCircle className="w-4 h-4 text-indigo-500" />
+              <HelpCircle className={`w-4 h-4 ${activeSection === 'faq' ? 'text-[#0038FF]' : 'text-slate-400'}`} />
               <span>Preguntas Frecuentes (FAQ)</span>
             </div>
-            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-              activeSection === 'faq' ? 'bg-indigo-200 text-indigo-900' : 'bg-slate-100 text-slate-600'
+            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
+              activeSection === 'faq' ? 'bg-[#D6E2FF] text-[#0038FF]' : 'bg-slate-100 text-slate-600'
             }`}>
               8
             </span>
@@ -891,7 +909,7 @@ export default function App() {
         <div className="p-3 border-t border-slate-200 space-y-2.5 bg-slate-50/70">
           <div className="p-2.5 rounded-xl bg-white border border-slate-200 flex items-center gap-2.5">
             <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs text-white shrink-0 ${
-              currentUser?.rol === 'ADMIN' ? 'bg-rose-600' : 'bg-emerald-600'
+              currentUser?.rol === 'ADMIN' ? 'bg-rose-600' : 'bg-[#0038FF]'
             }`}>
               {currentUser?.nombre?.charAt(0) || 'U'}
             </div>
@@ -915,7 +933,7 @@ export default function App() {
           <div className="grid grid-cols-2 gap-2">
             <button
               onClick={() => setIsShareModalOpen(true)}
-              className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#D4E0FF] bg-[#EEF3FF] hover:bg-[#DCE7FF] text-[#0038FF] text-xs font-semibold transition-colors cursor-pointer"
             >
               <Share2 className="w-3.5 h-3.5" />
               <span>Equipo</span>
@@ -1145,33 +1163,39 @@ export default function App() {
           {activeSection === 'tickets' && (
             <div className="space-y-6">
               {/* Top Action Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
-                <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3.5">
+                <div className="flex items-center gap-2.5">
                   <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">
                     Panel Principal · Incidentes & Tickets
                   </span>
-                  <span className="px-2 py-0.5 rounded-full text-[11px] bg-indigo-100 text-indigo-800 font-bold">
+                  <span className="px-2.5 py-0.5 rounded-full text-[11px] bg-[#EEF3FF] text-[#0038FF] font-bold tabular-nums">
                     {filteredTickets.length} registros
                   </span>
                 </div>
               </div>
-                  {/* Active User Role Banner */}
-                  <div className={`p-4 rounded-2xl border transition-all ${
-                isGeneralUser
-                  ? 'border-indigo-200 bg-gradient-to-r from-indigo-50/70 to-white'
-                  : isAdmin
-                  ? 'border-rose-200 bg-gradient-to-r from-rose-50/60 to-white'
-                  : 'border-emerald-200 bg-gradient-to-r from-emerald-50/60 to-white'
-              }`}>
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                  <div className="flex items-center gap-3">
-                    <div className={`p-2.5 rounded-xl text-white shadow-xs ${
-                      isGeneralUser
-                        ? 'bg-indigo-600'
-                        : isAdmin
-                        ? 'bg-rose-600'
-                        : 'bg-emerald-600'
-                    }`}>
+
+              {/* Active User Role Banner (Electric Royal Blue) */}
+              <div className="p-5 rounded-2xl bg-[#0038FF] text-white relative overflow-hidden shadow-sm">
+                {/* Subtle geometric N watermark on right */}
+                <svg
+                  viewBox="0 0 180 120"
+                  className="hidden sm:block absolute right-24 top-0 h-full w-40 pointer-events-none select-none opacity-20"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M25 110V15L140 110V15"
+                    stroke="#6B8EFF"
+                    strokeWidth="16"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+
+                <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs">
+                  <div className="flex items-center gap-3.5">
+                    <div className="w-11 h-11 rounded-xl bg-white/15 border border-white/15 text-[#CEFF00] flex items-center justify-center shrink-0">
                       {isGeneralUser ? (
                         <GraduationCap className="w-5 h-5" />
                       ) : isAdmin ? (
@@ -1182,21 +1206,15 @@ export default function App() {
                     </div>
 
                     <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-slate-900 text-sm">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-extrabold text-white text-base sm:text-lg tracking-tight leading-tight">
                           {currentUser?.nombre}
                         </span>
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          isGeneralUser
-                            ? 'bg-indigo-100 text-indigo-800'
-                            : isAdmin
-                            ? 'bg-rose-100 text-rose-800'
-                            : 'bg-emerald-100 text-emerald-800'
-                        }`}>
+                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-[#CEFF00] text-slate-950">
                           {currentUser?.rolLabel}
                         </span>
                       </div>
-                      <p className="text-slate-500 mt-0.5">
+                      <p className="text-white/85 mt-0.5 text-xs">
                         {isGeneralUser
                           ? `${currentUser?.institucionSede} · Vista de usuario para registrar y seguir el estado de incidencias.`
                           : isAdmin
@@ -1210,10 +1228,10 @@ export default function App() {
                     {isGeneralUser ? (
                       <button
                         onClick={() => setOnlyMyTickets(!onlyMyTickets)}
-                        className={`px-3 py-1.5 rounded-lg font-semibold cursor-pointer transition-colors ${
+                        className={`px-4 py-2 rounded-full font-bold cursor-pointer transition-colors ${
                           onlyMyTickets
-                            ? 'bg-indigo-600 text-white shadow-xs'
-                            : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-100'
+                            ? 'bg-[#CEFF00] text-slate-950 shadow-xs'
+                            : 'bg-white/15 hover:bg-white/25 text-white border border-white/25'
                         }`}
                       >
                         {onlyMyTickets ? '✓ Viendo sólo mis reportes' : 'Ver solo mis reportes'}
@@ -1223,9 +1241,9 @@ export default function App() {
                         <button
                           onClick={() => setActiveSection('siniestros')}
                           title="Monitoreo de Siniestros Zonales e Interrupciones de Conectividad"
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold bg-red-600 hover:bg-red-700 text-white cursor-pointer shadow-xs transition-colors"
+                          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full font-bold bg-[#FF5526] hover:bg-[#E8471A] text-white cursor-pointer shadow-sm transition-colors"
                         >
-                          <Radio className="w-3.5 h-3.5 animate-pulse" />
+                          <Radio className="w-3.5 h-3.5" />
                           <span>Monitoreo de Siniestros</span>
                         </button>
                       </div>
@@ -1235,16 +1253,16 @@ export default function App() {
               </div>
 
               {/* Top Overview Banner */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-2xl bg-white border border-slate-200">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 sm:p-6 rounded-2xl bg-white border border-slate-200/90 shadow-2xs">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold uppercase tracking-wider text-indigo-700">
+                    <span className="text-xs font-extrabold uppercase tracking-wider text-[#0038FF]">
                       Mesa de Ayuda TI
                     </span>
                     <span className="text-xs text-slate-300">·</span>
-                    <span className="text-xs font-medium text-emerald-600">SLA Automatizado Activo</span>
+                    <span className="text-xs font-semibold text-emerald-600">SLA Automatizado Activo</span>
                   </div>
-                  <h1 className="text-lg font-bold text-slate-900 mt-0.5">
+                  <h1 className="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight mt-0.5">
                     {isGeneralUser ? 'Mis Incidentes y Solicitudes de Soporte' : 'Gestión y Triaje de Incidentes Tecnológicos'}
                   </h1>
                   <p className="text-xs text-slate-500 mt-0.5">
@@ -1264,14 +1282,16 @@ export default function App() {
                       <button
                         key={p}
                         onClick={() => setPriorityFilter(isFiltered ? 'all' : p)}
-                        className={`px-3 py-1.5 rounded-lg border text-left cursor-pointer transition-all ${
+                        className={`px-3.5 py-2 rounded-xl border text-left cursor-pointer transition-all min-w-[62px] ${
                           isFiltered
-                            ? 'border-slate-900 bg-slate-900 text-white'
-                            : 'border-slate-200 bg-slate-50 hover:bg-white text-slate-700'
+                            ? 'border-[#0038FF] bg-[#0038FF] text-white shadow-xs'
+                            : 'border-slate-200 bg-slate-50/60 hover:bg-white hover:border-[#0038FF]/40 text-slate-700'
                         }`}
                       >
-                        <div className="text-[11px] font-semibold">{conf.label}</div>
-                        <div className="text-xs font-bold font-mono tabular-nums">{count}</div>
+                        <div className={`text-[11px] font-semibold ${isFiltered ? 'text-white/90' : 'text-slate-500'}`}>
+                          {conf.label}
+                        </div>
+                        <div className="text-sm font-extrabold font-mono tabular-nums mt-0.5">{count}</div>
                       </button>
                     );
                   })}
@@ -1288,7 +1308,7 @@ export default function App() {
                     placeholder="Buscar por código, título, colegio o docente..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full pl-9 pr-3 py-1.5 rounded-lg border border-slate-300 text-xs text-slate-900 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
+                    className="w-full pl-9 pr-3 py-1.5 rounded-lg border border-slate-300 text-xs text-slate-900 focus:outline-hidden focus:ring-1 focus:ring-[#0038FF] focus:border-[#0038FF]"
                   />
                 </div>
 
@@ -1462,7 +1482,7 @@ export default function App() {
                             </span>
                           </div>
 
-                          <h3 className="text-sm font-bold text-slate-900 hover:text-indigo-600 transition-colors">
+                          <h3 className="text-sm font-bold text-slate-900 hover:text-[#0038FF] transition-colors">
                             {ticket.title}
                           </h3>
 
