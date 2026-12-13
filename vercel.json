@@ -58,6 +58,10 @@
       "destination": "/api/webhooks/zabbix?action=assign&id=:id"
     },
     {
+      "source": "/api/tickets/:id/status",
+      "destination": "/api/webhooks/zabbix?action=status&id=:id"
+    },
+    {
       "source": "/api/webhooks/zabbix",
       "destination": "/api/webhooks/zabbix"
     },

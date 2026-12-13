@@ -97,6 +97,7 @@ interface StoredWebhookTicket {
   assignedAt?: string;
   acknowledgedBy?: string;
   acknowledgedAt?: string;
+  resolutionNotes?: string;
   duplicateAlertCount?: number;
   metricsSnapshot?: {
     cpu?: string | null;
@@ -194,6 +195,7 @@ function handleZabbixWebhook(req: express.Request, res: express.Response) {
   }
 
   if (req.method === 'GET') {
+    res.header('Cache-Control', 'no-store, no-cache, must-revalidate');
     return res.status(200).json({
       status: 'online',
       service: 'NetAula - Receptor de Telemetría en Vivo',
@@ -206,15 +208,33 @@ function handleZabbixWebhook(req: express.Request, res: express.Response) {
 
   if (req.method === 'POST') {
     try {
-      let payload = req.body;
+      let payload: any = req.body;
+      if (Buffer.isBuffer(payload)) {
+        payload = payload.toString('utf-8');
+      }
 
-      // Handle plain text or stringified JSON payload
+      // Handle plain text, URL-encoded, or stringified JSON payload
       if (typeof payload === 'string') {
+        const trimmedBody = payload.trim();
         try {
-          payload = JSON.parse(payload);
+          payload = JSON.parse(trimmedBody);
         } catch {
-          payload = { rawMessage: payload };
+          if (trimmedBody.includes('=')) {
+            const parsedParams = Object.fromEntries(new URLSearchParams(trimmedBody).entries());
+            payload = Object.keys(parsedParams).length > 0 ? parsedParams : { rawMessage: trimmedBody };
+          } else {
+            payload = { rawMessage: trimmedBody };
+          }
         }
+      }
+      if (!payload || typeof payload !== 'object') {
+        payload = {};
+      }
+      if (payload?.params && typeof payload.params === 'object') {
+        payload = { ...payload.params, ...payload };
+      }
+      if (req.query && typeof req.query === 'object') {
+        payload = { ...req.query, ...payload };
       }
 
       const eventoZabbixId = String(
@@ -256,6 +276,7 @@ function handleZabbixWebhook(req: express.Request, res: express.Response) {
           payload?.trigger_name ||
           payload?.event ||
           payload?.subject ||
+          payload?.rawMessage ||
           ''
       ).trim();
 
@@ -1169,12 +1190,50 @@ app.patch('/api/tickets/:id/assign', (req, res) => {
   });
 });
 
+// Actualizar estado del ticket en caché (solo ADMIN y TECNICO)
+app.patch('/api/tickets/:id/status', (req, res) => {
+  const user = verifyBearerToken(req.headers.authorization);
+  if (!user) {
+    return res.status(401).json({ success: false, error: 'Se requiere autenticación.' });
+  }
+  if (user.rol !== 'ADMIN' && user.rol !== 'TECNICO') {
+    return res.status(403).json({
+      success: false,
+      error: 'Solo un técnico o administrador puede cambiar el estado del ticket.',
+    });
+  }
+
+  const nextStatus = String(req.body?.status || '').trim();
+  if (!['open', 'vmware_testing', 'in_progress', 'resolved', 'closed'].includes(nextStatus)) {
+    return res.status(400).json({ success: false, error: 'Estado inválido.' });
+  }
+
+  const targetId = String(req.params.id || '').trim();
+  const cache = loadCachedTickets();
+  const idx = cache.findIndex((t) => t.id === targetId);
+  if (idx === -1) {
+    return res.status(404).json({ success: false, error: 'Ticket no encontrado en caché del servidor.' });
+  }
+
+  cache[idx].status = nextStatus as any;
+  if (req.body?.resolutionNotes) {
+    cache[idx].resolutionNotes = String(req.body.resolutionNotes);
+  }
+  persistCachedTickets(cache);
+
+  return res.json({
+    success: true,
+    ticket: cache[idx],
+  });
+});
+
 // ==========================================
 // 2. Tickets API for Frontend Sync
 // ==========================================
 
-// GET /api/tickets/recent (frontend polls this to pick up real Zabbix tickets)
+// GET /api/tickets/recent (frontend polls this to pick up real telemetry tickets)
 app.get('/api/tickets/recent', publicWebhookCors, (_req, res) => {
+  res.header('Cache-Control', 'no-store, no-cache, must-revalidate');
   const allTickets = loadCachedTickets();
   res.json({
     success: true,
@@ -1376,7 +1435,9 @@ async function setupServer() {
   // Background real-time synchronization from Vercel endpoint
   async function syncFromVercel() {
     try {
-      const res = await fetch('https://cibertec-titulacion.vercel.app/api/webhooks/zabbix');
+      const res = await fetch('https://cibertec-titulacion.vercel.app/api/webhooks/zabbix', {
+        cache: 'no-store',
+      });
       if (res.ok) {
         const data: any = await res.json();
         if (Array.isArray(data.recentTickets) && data.recentTickets.length > 0) {
@@ -1391,10 +1452,11 @@ async function setupServer() {
                 if (m && m[1]) realEvent = m[1].trim();
               }
               const lower = `${realEvent} ${vt.description || ''}`.toLowerCase();
-              let cleanTitle = 'Falla Técnica en Estación';
+              let cleanTitle = vt.title || `Incidencia automática · ${vt.hostName || 'PC-ALUMNO-01'}`;
               let casoNum: 1 | 2 | 3 | 4 | undefined = vt.casoNumero;
               let casoNom: string | undefined = vt.casoNombre;
-              let tipo: 'Red y Conectividad' | 'Hardware Aula / AIP' | 'Servidor y Servicios' = 'Hardware Aula / AIP';
+              let tipo: 'Red y Conectividad' | 'Hardware Aula / AIP' | 'Servidor y Servicios' =
+                vt.tipoFalla || 'Hardware Aula / AIP';
 
               if (
                 lower.includes('ram') ||

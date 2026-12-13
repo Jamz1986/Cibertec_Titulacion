@@ -6,25 +6,101 @@ import { aggregateHostsFromWebhookTickets } from '../_hosts.js';
 import { getMonitoringRules, saveMonitoringRules } from '../_rules.js';
 
 const CACHE_FILE = path.join('/tmp', 'zabbix_tickets_cache.json');
+const KV_TICKETS_KEY = 'netaula:webhook_tickets_v1';
 
-function getCachedTickets(): any[] {
+declare global {
+  var __netaulaTicketsCache: any[] | undefined;
+}
+
+function getKvConfig(): { url: string; token: string } | null {
+  const url =
+    process.env.KV_REST_API_URL ||
+    process.env.UPSTASH_REDIS_REST_URL ||
+    '';
+  const token =
+    process.env.KV_REST_API_TOKEN ||
+    process.env.UPSTASH_REDIS_REST_TOKEN ||
+    '';
+  if (url && token) {
+    return { url: url.replace(/\/+$/, ''), token };
+  }
+  return null;
+}
+
+function getLocalCachedTickets(): any[] {
+  if (Array.isArray(globalThis.__netaulaTicketsCache) && globalThis.__netaulaTicketsCache.length > 0) {
+    return globalThis.__netaulaTicketsCache;
+  }
   try {
     if (fs.existsSync(CACHE_FILE)) {
       const raw = fs.readFileSync(CACHE_FILE, 'utf-8');
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
+      if (Array.isArray(parsed)) {
+        globalThis.__netaulaTicketsCache = parsed;
+        return parsed;
+      }
     }
   } catch (err) {
-    console.warn('[Zabbix Webhook] Error reading cache file:', err);
+    console.warn('[Telemetry Webhook] Error reading cache file:', err);
   }
-  return [];
+  return Array.isArray(globalThis.__netaulaTicketsCache) ? globalThis.__netaulaTicketsCache : [];
 }
 
-function saveCachedTickets(tickets: any[]) {
+function saveLocalCachedTickets(tickets: any[]) {
+  const trimmed = tickets.slice(0, 50);
+  globalThis.__netaulaTicketsCache = trimmed;
   try {
-    fs.writeFileSync(CACHE_FILE, JSON.stringify(tickets.slice(0, 50), null, 2), 'utf-8');
+    fs.writeFileSync(CACHE_FILE, JSON.stringify(trimmed, null, 2), 'utf-8');
   } catch (err) {
-    console.warn('[Zabbix Webhook] Error writing cache file:', err);
+    console.warn('[Telemetry Webhook] Error writing cache file:', err);
+  }
+}
+
+async function getCachedTickets(): Promise<any[]> {
+  const kv = getKvConfig();
+  if (kv) {
+    try {
+      const resp = await fetch(`${kv.url}/get/${encodeURIComponent(KV_TICKETS_KEY)}`, {
+        headers: { Authorization: `Bearer ${kv.token}` },
+        cache: 'no-store',
+      });
+      if (resp.ok) {
+        const data: any = await resp.json();
+        if (typeof data?.result === 'string' && data.result.trim()) {
+          const parsed = JSON.parse(data.result);
+          if (Array.isArray(parsed)) {
+            saveLocalCachedTickets(parsed);
+            return parsed;
+          }
+        } else if (Array.isArray(data?.result)) {
+          saveLocalCachedTickets(data.result);
+          return data.result;
+        }
+      }
+    } catch (err) {
+      console.warn('[Telemetry Webhook] KV read fallback to /tmp:', err);
+    }
+  }
+  return getLocalCachedTickets();
+}
+
+async function saveCachedTickets(tickets: any[]): Promise<void> {
+  const trimmed = tickets.slice(0, 50);
+  saveLocalCachedTickets(trimmed);
+  const kv = getKvConfig();
+  if (kv) {
+    try {
+      await fetch(`${kv.url}/set/${encodeURIComponent(KV_TICKETS_KEY)}`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${kv.token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(JSON.stringify(trimmed)),
+      });
+    } catch (err) {
+      console.warn('[Telemetry Webhook] KV write failed, kept in /tmp:', err);
+    }
   }
 }
 
@@ -96,10 +172,18 @@ function mapZabbixSeverityToPriority(severity?: string): 'low' | 'medium' | 'hig
   return 'urgent';
 }
 
-export default function handler(req: VercelRequest, res: VercelResponse) {
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+
   const action = String(req.query?.action || '').trim();
   const isAuthProtectedAction =
-    action === 'hosts' || action === 'acknowledge' || action === 'assign' || action === 'rules';
+    action === 'hosts' ||
+    action === 'acknowledge' ||
+    action === 'assign' ||
+    action === 'status' ||
+    action === 'rules';
 
   if (!isAuthProtectedAction) {
     setPublicWebhookCors(res);
@@ -141,7 +225,7 @@ export default function handler(req: VercelRequest, res: VercelResponse) {
         error: 'Acceso restringido a roles ADMIN o TECNICO.',
       });
     }
-    const hosts = aggregateHostsFromWebhookTickets(getCachedTickets());
+    const hosts = aggregateHostsFromWebhookTickets(await getCachedTickets());
     return res.status(200).json({
       success: true,
       count: hosts.length,
@@ -162,14 +246,45 @@ export default function handler(req: VercelRequest, res: VercelResponse) {
       });
     }
     const targetId = String(req.query?.id || '').trim();
-    const cache = getCachedTickets();
+    const cache = await getCachedTickets();
     const idx = cache.findIndex((t) => t.id === targetId);
     if (idx === -1) {
       return res.status(404).json({ success: false, error: 'Ticket no encontrado en caché del servidor.' });
     }
     cache[idx].acknowledgedBy = user.nombre;
     cache[idx].acknowledgedAt = formatPeruDateTime(true);
-    saveCachedTickets(cache);
+    await saveCachedTickets(cache);
+    return res.status(200).json({ success: true, ticket: cache[idx] });
+  }
+
+  // PATCH /api/tickets/:id/status (solo ADMIN y TECNICO)
+  if (req.method === 'PATCH' && action === 'status') {
+    const user = verifyBearerToken(req.headers.authorization as string | undefined);
+    if (!user) {
+      return res.status(401).json({ success: false, error: 'Se requiere autenticación.' });
+    }
+    if (user.rol !== 'ADMIN' && user.rol !== 'TECNICO') {
+      return res.status(403).json({
+        success: false,
+        error: 'Solo un técnico o administrador puede cambiar el estado del ticket.',
+      });
+    }
+    const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
+    const nextStatus = String(body?.status || '').trim();
+    if (!['open', 'vmware_testing', 'in_progress', 'resolved', 'closed'].includes(nextStatus)) {
+      return res.status(400).json({ success: false, error: 'Estado inválido.' });
+    }
+    const targetId = String(req.query?.id || '').trim();
+    const cache = await getCachedTickets();
+    const idx = cache.findIndex((t) => t.id === targetId);
+    if (idx === -1) {
+      return res.status(404).json({ success: false, error: 'Ticket no encontrado en caché del servidor.' });
+    }
+    cache[idx].status = nextStatus;
+    if (body?.resolutionNotes) {
+      cache[idx].resolutionNotes = String(body.resolutionNotes);
+    }
+    await saveCachedTickets(cache);
     return res.status(200).json({ success: true, ticket: cache[idx] });
   }
 
@@ -192,7 +307,7 @@ export default function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(400).json({ success: false, error: 'Debe indicar el técnico asignado.' });
     }
     const targetId = String(req.query?.id || '').trim();
-    const cache = getCachedTickets();
+    const cache = await getCachedTickets();
     const idx = cache.findIndex((t) => t.id === targetId);
     if (idx === -1) {
       return res.status(404).json({ success: false, error: 'Ticket no encontrado en caché del servidor.' });
@@ -223,12 +338,12 @@ export default function handler(req: VercelRequest, res: VercelResponse) {
         timestamp: assignedTime,
       },
     ];
-    saveCachedTickets(cache);
+    await saveCachedTickets(cache);
     return res.status(200).json({ success: true, ticket: cache[idx] });
   }
 
   if (req.method === 'GET') {
-    const current = getCachedTickets();
+    const current = await getCachedTickets();
     if (req.url?.includes('powerbi') || req.query?.format === 'powerbi') {
       const rows = current.map((t) => ({
         Codigo_Ticket: t.code,
@@ -266,13 +381,31 @@ export default function handler(req: VercelRequest, res: VercelResponse) {
 
   if (req.method === 'POST') {
     try {
-      let payload = req.body;
+      let payload: any = req.body;
+      if (Buffer.isBuffer(payload)) {
+        payload = payload.toString('utf-8');
+      }
       if (typeof payload === 'string') {
+        const trimmedBody = payload.trim();
         try {
-          payload = JSON.parse(payload);
+          payload = JSON.parse(trimmedBody);
         } catch {
-          payload = { rawMessage: payload };
+          if (trimmedBody.includes('=')) {
+            const parsedParams = Object.fromEntries(new URLSearchParams(trimmedBody).entries());
+            payload = Object.keys(parsedParams).length > 0 ? parsedParams : { rawMessage: trimmedBody };
+          } else {
+            payload = { rawMessage: trimmedBody };
+          }
         }
+      }
+      if (!payload || typeof payload !== 'object') {
+        payload = {};
+      }
+      if (payload?.params && typeof payload.params === 'object') {
+        payload = { ...payload.params, ...payload };
+      }
+      if (req.query && typeof req.query === 'object') {
+        payload = { ...req.query, ...payload };
       }
 
       const eventoZabbixId = String(
@@ -311,6 +444,7 @@ export default function handler(req: VercelRequest, res: VercelResponse) {
           payload?.trigger_name ||
           payload?.event ||
           payload?.subject ||
+          payload?.rawMessage ||
           ''
       ).trim();
 
@@ -425,8 +559,11 @@ export default function handler(req: VercelRequest, res: VercelResponse) {
         payload?.event_date || payload?.date || payload?.EVENT_DATE
       );
 
-      const current = getCachedTickets();
+      const current = await getCachedTickets();
       const effectiveRawEvent = eventName || `Incidencia automática en ${hostName}`;
+      console.log(
+        `[Telemetry Webhook] POST received -> host=${hostName} ip=${hostIp} event="${effectiveRawEvent}" value="${itemValue}" severity="${severity}" kv=${Boolean(getKvConfig())} cached=${current.length}`
+      );
 
       const matchingIndex = current.findIndex((t) => {
         if (t.status === 'resolved' || t.status === 'closed') return false;
@@ -468,7 +605,7 @@ export default function handler(req: VercelRequest, res: VercelResponse) {
               timestamp: timeSync.timeOnly,
             },
           ];
-          saveCachedTickets(current);
+          await saveCachedTickets(current);
           return res.status(200).json({
             status: 'success',
             resolved: true,
@@ -516,7 +653,7 @@ export default function handler(req: VercelRequest, res: VercelResponse) {
           existing.metricsSnapshot = nextSnap;
         }
 
-        saveCachedTickets(current);
+        await saveCachedTickets(current);
         return res.status(200).json({
           status: 'success',
           deduplicated: true,
@@ -756,7 +893,10 @@ export default function handler(req: VercelRequest, res: VercelResponse) {
       };
 
       current.unshift(ticket);
-      saveCachedTickets(current);
+      await saveCachedTickets(current);
+      console.log(
+        `[Telemetry Webhook] Created ticket ${ticket.code} (${ticket.id}) for host=${hostName} totalCached=${current.length}`
+      );
 
       return res.status(200).json({
         status: 'success',

@@ -57,6 +57,8 @@ import { UserManagementView } from './components/UserManagementView';
 import { NetAulaLogo } from './components/NetAulaLogo';
 import { cleanAndEnrichTicket } from './utils/ticketCleaner';
 
+const INITIAL_TICKET_IDS = new Set(INITIAL_TICKETS.map((t) => t.id));
+
 export default function App() {
   const { currentUser, token, logout } = useAuth();
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
@@ -212,7 +214,7 @@ export default function App() {
     }).length;
   }, [tickets, currentUser, isTechnician]);
 
-  // When switching role, align default view, alert state, and filtering
+  // When switching role or logging in as TECNICO/ADMIN, align views and surface any pending live webhook alert
   React.useEffect(() => {
     setOnlyMyTickets(isGeneralUser);
     if (!isAdmin && (activeSection === 'monitoring-rules' || activeSection === 'users-roles')) {
@@ -233,8 +235,25 @@ export default function App() {
       ) {
         setActiveSection('tickets');
       }
+      return;
     }
-  }, [currentUser?.rol]);
+
+    // If a real telemetry webhook ticket arrived while no technician/admin was logged in, notify once on login
+    const pendingLiveAlert = tickets.find(
+      (t) =>
+        !INITIAL_TICKET_IDS.has(t.id) &&
+        t.origen === 'AUTOMATICO' &&
+        !t.acknowledgedBy &&
+        t.status !== 'resolved' &&
+        t.status !== 'closed' &&
+        !alertedTicketIdsRef.current.has(t.id)
+    );
+    if (pendingLiveAlert) {
+      alertedTicketIdsRef.current.add(pendingLiveAlert.id);
+      setLatestZabbixAlert(pendingLiveAlert);
+      startAlertSound();
+    }
+  }, [currentUser?.id, currentUser?.rol]);
 
   // Sincronización en tiempo real con el backend de telemetría y Vercel
   React.useEffect(() => {
@@ -325,22 +344,25 @@ export default function App() {
     };
 
     const fetchRecentWebhookTickets = async () => {
-      // 1. Fetch from local / current origin backend (/api/tickets/recent)
-      try {
-        const res = await fetch('/api/tickets/recent');
-        if (res.ok) {
-          const data = await res.json();
-          const list = Array.isArray(data.tickets)
-            ? data.tickets
-            : Array.isArray(data.recentTickets)
-            ? data.recentTickets
-            : [];
-          if (list.length > 0) {
-            setZabbixWebhookEventCount(data.count || data.recentCount || list.length);
-            handleIncomingTicketsList(list as Ticket[]);
+      // 1. Fetch from current origin (/api/tickets/recent y /api/webhooks/zabbix) sin caché
+      const localUrls = ['/api/tickets/recent', '/api/webhooks/zabbix'];
+      for (const url of localUrls) {
+        try {
+          const res = await fetch(url, { cache: 'no-store' });
+          if (res.ok) {
+            const data = await res.json();
+            const list = Array.isArray(data.tickets)
+              ? data.tickets
+              : Array.isArray(data.recentTickets)
+              ? data.recentTickets
+              : [];
+            if (list.length > 0) {
+              setZabbixWebhookEventCount(data.count || data.recentCount || list.length);
+              handleIncomingTicketsList(list as Ticket[]);
+            }
           }
-        }
-      } catch {}
+        } catch {}
+      }
 
       // 2. Also fetch from Vercel endpoint if running locally/Cloud Run
       if (
@@ -348,7 +370,9 @@ export default function App() {
         !window.location.hostname.includes('vercel.app')
       ) {
         try {
-          const vercelRes = await fetch('https://cibertec-titulacion.vercel.app/api/webhooks/zabbix');
+          const vercelRes = await fetch('https://cibertec-titulacion.vercel.app/api/webhooks/zabbix', {
+            cache: 'no-store',
+          });
           if (vercelRes.ok) {
             const vData = await vercelRes.json();
             const vList = Array.isArray(vData.tickets)

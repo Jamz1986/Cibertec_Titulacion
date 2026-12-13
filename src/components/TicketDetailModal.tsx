@@ -170,6 +170,20 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
       ],
     };
     onUpdateTicket(updated);
+
+    if (token && isTechnicianOrAdmin) {
+      fetch(`/api/tickets/${encodeURIComponent(ticket.id)}/status`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          status: newStatus,
+          resolutionNotes: updated.resolutionNotes,
+        }),
+      }).catch(() => {});
+    }
   };
 
   const openAssignWindow = (preselectedTech?: string) => {
